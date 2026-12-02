@@ -1,0 +1,48 @@
+# ============================================================================
+#  Billetterie — Docker Compose DEV (infra only)
+#  Brings up a single-node MongoDB Replica Set + Redis for local development.
+#  Run backend + frontend with `npm run dev` from your host.
+#
+#  Usage:
+#    docker compose -f docker-compose.dev.yml up -d
+#    cd backend && npm run seed   # seeds demo data
+#    cd backend && npm run dev    # http://localhost:5000
+#    cd frontend && npm run dev   # http://localhost:5173
+# ============================================================================
+services:
+  mongo:
+    image: mongo:7
+    container_name: billetterie-dev-mongo
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-dev-data:/data/db
+    healthcheck:
+      test: mongosh --quiet --eval "try { rs.status().ok } catch { 0 }"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  mongo-init:
+    image: mongo:7
+    container_name: billetterie-dev-mongo-init
+    depends_on:
+      mongo: { condition: service_healthy }
+    command: >
+      mongosh mongodb://mongo:27017 --eval
+      'rs.initiate({_id:"rs0", members:[{_id:0, host:"localhost:27017"}]})'
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    container_name: billetterie-dev-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-dev-data:/data
+
+volumes:
+  mongo-dev-data:
+  redis-dev-data:

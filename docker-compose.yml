@@ -1,0 +1,172 @@
+# ============================================================================
+#  Billetterie — Docker Compose (production-like, haute disponibilité)
+#  - MongoDB 3-node Replica Set (transactions + failover)
+#  - Redis Master + 2 replicas + 3 Sentinels (HA + automatic failover)
+#  - Backend Node.js
+#  - Frontend nginx (serves SPA + proxies /api to backend)
+# ============================================================================
+services:
+  # ---------- MongoDB Replica Set -------------------------------------------
+  mongo1:
+    image: mongo:7
+    container_name: billetterie-mongo1
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    volumes:
+      - mongo1-data:/data/db
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: echo "rs.status().ok" | mongosh --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks: [billetterie-net]
+
+  mongo2:
+    image: mongo:7
+    container_name: billetterie-mongo2
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    volumes:
+      - mongo2-data:/data/db
+    ports:
+      - "27018:27017"
+    networks: [billetterie-net]
+
+  mongo3:
+    image: mongo:7
+    container_name: billetterie-mongo3
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
+    volumes:
+      - mongo3-data:/data/db
+    ports:
+      - "27019:27017"
+    networks: [billetterie-net]
+
+  # One-shot: initiates the replica set
+  mongo-init:
+    image: mongo:7
+    container_name: billetterie-mongo-init
+    depends_on:
+      mongo1: { condition: service_started }
+      mongo2: { condition: service_started }
+      mongo3: { condition: service_started }
+    volumes:
+      - ./docker/mongo-init.js:/mongo-init.js:ro
+    entrypoint: ["mongosh", "mongodb://mongo1:27017", "--file", "/mongo-init.js"]
+    restart: "no"
+    networks: [billetterie-net]
+
+  # ---------- Redis Sentinel (HA) -------------------------------------------
+  redis-master:
+    image: redis:7-alpine
+    container_name: billetterie-redis-master
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-master-data:/data
+    ports:
+      - "6379:6379"
+    networks: [billetterie-net]
+
+  redis-replica1:
+    image: redis:7-alpine
+    container_name: billetterie-redis-replica1
+    command: ["redis-server", "--replicaof", "redis-master", "6379", "--appendonly", "yes"]
+    ports:
+      - "6380:6379"
+    networks: [billetterie-net]
+
+  redis-replica2:
+    image: redis:7-alpine
+    container_name: billetterie-redis-replica2
+    command: ["redis-server", "--replicaof", "redis-master", "6379", "--appendonly", "yes"]
+    ports:
+      - "6381:6379"
+    networks: [billetterie-net]
+
+  sentinel1:
+    image: redis:7-alpine
+    container_name: billetterie-sentinel1
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"]
+    volumes:
+      - ./docker/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26379:26379"
+    depends_on: [redis-master]
+    networks: [billetterie-net]
+
+  sentinel2:
+    image: redis:7-alpine
+    container_name: billetterie-sentinel2
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"]
+    volumes:
+      - ./docker/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26380:26379"
+    depends_on: [redis-master]
+    networks: [billetterie-net]
+
+  sentinel3:
+    image: redis:7-alpine
+    container_name: billetterie-sentinel3
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"]
+    volumes:
+      - ./docker/sentinel.conf:/etc/redis/sentinel.conf:ro
+    ports:
+      - "26381:26379"
+    depends_on: [redis-master]
+    networks: [billetterie-net]
+
+  # ---------- Backend -------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: billetterie-backend
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo1:27017,mongo2:27017,mongo3:27017/billetterie?replicaSet=rs0
+      REDIS_URL: redis://redis-master:6379
+      REDIS_SENTINEL_ENABLED: "true"
+      REDIS_SENTINEL_HOSTS: sentinel1:26379,sentinel2:26379,sentinel3:26379
+      REDIS_SENTINEL_NAME: mymaster
+      MEDIA_STORAGE: local
+      MEDIA_LOCAL_DIR: /app/uploads
+      MEDIA_BASE_URL: /media
+    volumes:
+      - backend-uploads:/app/uploads
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongo-init: { condition: service_completed_successfully }
+      sentinel1: { condition: service_started }
+    networks: [billetterie-net]
+    restart: unless-stopped
+
+  # ---------- Frontend ------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: billetterie-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend: { condition: service_started }
+    networks: [billetterie-net]
+    restart: unless-stopped
+
+volumes:
+  mongo1-data:
+  mongo2-data:
+  mongo3-data:
+  redis-master-data:
+  backend-uploads:
+
+networks:
+  billetterie-net:
+    driver: bridge
