@@ -217,7 +217,7 @@ export const adminApi = {
   // users
   users: (params: Record<string, any> = {}) => unwrapPaginated<any>(api.get('/admin/users', { params })),
   // media
-  mediaUploadUrl: (eventId: string) => `${baseURL}/admin/events/${eventId}/media`,
+  mediaUploadUrl: (eventId: string) => `/admin/events/${eventId}/media`,
 };
 
 // ---- Check-in (agent) -------------------------------------------------
@@ -238,7 +238,6 @@ export function uploadMedia(eventId: string, file: File): Promise<any> {
   form.append('file', file);
   return api
     .post(adminApi.mediaUploadUrl(eventId), form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
       withCredentials: true,
     })
     .then((res) => {

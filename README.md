@@ -609,3 +609,31 @@ cd "/home/yann/My Projects/billetterie/backend"
 npm run seed
 Pour relancer la stack Docker si besoin :
 docker compose up -d
+
+
+
+
+| Action | Commande |
+|---|---|
+| Démarrer | `docker compose up -d` |
+| Arrêter | `docker compose stop` |
+| Relancer | `docker compose start` |
+| Redémarrer | `docker compose restart` |
+| Supprimer les conteneurs | `docker compose down` |
+| Voir les conteneurs | `docker compose ps` |
+| Voir les logs | `docker compose logs -f` |
+
+
+
+Docker setup exposes MongoDB on your computer at port 27017.
+1. From the project root, check that MongoDB is running:
+docker compose ps
+If the Mongo containers are stopped, start the stack:
+docker compose up -d
+2. Open MongoDB Compass and choose New Connection.
+3. Paste this connection string:
+mongodb://localhost:27017/billetterie?directConnection=true
+This connects directly to the Docker MongoDB node from your computer. No username or password is configured in this project’s Docker setup.
+4. Click Connect. In the left sidebar, expand the billetterie database to see its collections.
+5. Select a collection, then open Documents to browse records or Schema and choose Analyze Schema to see the fields Compass infers from the documents.
+The seed creates collections for users, events, seats, reservations, payments, tickets, and other app data. MongoDB is schemaless, so Compass infers the structure from existing documents rather than showing a fixed schema. If billetterie is empty, the seed may not have run against this MongoDB instance.
