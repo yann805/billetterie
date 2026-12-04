@@ -228,7 +228,7 @@ export const confirmPayment = asyncHandler(async (req: Request, res: Response) =
     // double sale even if two transactions race past the seat check.
     let createdTickets;
     try {
-      createdTickets = await Ticket.create(ticketsToCreate, { session });
+      createdTickets = await Ticket.create(ticketsToCreate, { session, ordered: true });
     } catch (err: any) {
       if (err?.code === 11000) {
         payment.status = 'failed';
@@ -317,7 +317,7 @@ export const confirmPayment = asyncHandler(async (req: Request, res: Response) =
       currency: payment.currency,
     });
   } catch (err) {
-    await session.abortTransaction();
+    if (session.inTransaction()) await session.abortTransaction();
     throw err;
   } finally {
     session.endSession();

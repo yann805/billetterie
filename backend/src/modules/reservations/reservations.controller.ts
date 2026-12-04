@@ -124,10 +124,14 @@ export const createReservation = asyncHandler(async (req: Request, res: Response
     }
 
     // Decrement availability on the event
-    await EventCategory.updateMany(
-      { _id: { $in: categoryIds } },
-      { $inc: { seatsAvailable: -seats.length } },
-    ).session(session);
+    for (const categoryId of categoryIds) {
+      const categorySeatCount = seats.filter((seat) => seat.categoryId.toString() === categoryId).length;
+      await EventCategory.updateOne(
+        { _id: categoryId },
+        { $inc: { seatsAvailable: -categorySeatCount } },
+        { session },
+      );
+    }
 
     await Event.updateOne(
       { _id: event._id },
@@ -174,7 +178,7 @@ export const createReservation = asyncHandler(async (req: Request, res: Response
 
     ok(res, serializeReservation(reservation[0]), 201);
   } catch (err) {
-    await session.abortTransaction();
+    if (session.inTransaction()) await session.abortTransaction();
     // Release Redis locks we acquired
     for (const a of acquired) {
       try {
@@ -249,7 +253,7 @@ export const cancelReservation = asyncHandler(async (req: Request, res: Response
 
     ok(res, { message: 'Réservation annulée' });
   } catch (err) {
-    await session.abortTransaction();
+    if (session.inTransaction()) await session.abortTransaction();
     throw err;
   } finally {
     session.endSession();

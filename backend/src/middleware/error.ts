@@ -55,7 +55,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  logger.error('Unhandled error', { err, path: req.originalUrl, method: req.method });
+  const errorDetails = err instanceof Error
+    ? { name: err.name, message: err.message, stack: err.stack }
+    : err;
+  logger.error('Unhandled error', { err: errorDetails, path: req.originalUrl, method: req.method });
   res.status(500).json({
     success: false,
     error: {

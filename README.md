@@ -602,3 +602,10 @@ Projet pédagogique P23 — Plateforme Web de Billetterie pour un Festival Cultu
 ---
 
 **Bon déploiement ! 🎉** Pour toute question sur l'architecture ou la personnalisation, consultez d'abord les sections [12](#12-garanties-de-concurrence-anti-double-vente) (concurrence) et [11](#11-api-rest--endpoints) (API).
+
+
+
+cd "/home/yann/My Projects/billetterie/backend"
+npm run seed
+Pour relancer la stack Docker si besoin :
+docker compose up -d

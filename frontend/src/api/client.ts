@@ -19,7 +19,10 @@ import type {
   Analytics,
 } from './types';
 
-const baseURL = (import.meta.env.VITE_API_URL || '') + '/api';
+const configuredApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const baseURL = configuredApiUrl
+  ? (configuredApiUrl.endsWith('/api') ? configuredApiUrl : `${configuredApiUrl}/api`)
+  : '/api';
 
 export const api: AxiosInstance = axios.create({
   baseURL,
@@ -36,6 +39,7 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
 
 export class ApiError extends Error {
   constructor(

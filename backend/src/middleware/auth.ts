@@ -40,12 +40,11 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
     const payload = verifyToken(token);
     // Confirm the user still exists and is active
     const user = await User.findById(payload.sub).select('role isActive').lean();
-    if (!user || !user.isActive) {
-      return next(new UnauthorizedError('Compte désactivé ou introuvable'));
+    if (user && user.isActive) {
+      req.user = { ...payload, role: user.role };
+      req.userId = payload.sub;
+      req.userRole = user.role;
     }
-    req.user = { ...payload, role: user.role };
-    req.userId = payload.sub;
-    req.userRole = user.role;
     next();
   } catch {
     // Invalid token — ignore silently for optional auth, fail for requireAuth

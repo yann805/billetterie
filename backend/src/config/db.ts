@@ -3,6 +3,7 @@ import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
 let connection: Connection | null = null;
+let closingConnection = false;
 
 /**
  * Connect to MongoDB.
@@ -21,13 +22,19 @@ export async function connectDB(): Promise<Connection> {
     autoIndex: env.isDev,
     serverSelectionTimeoutMS: 10000,
     writeConcern: 'majority' as any,
-    readPreference: 'primaryPreferred',
+    readPreference: 'primary',
     retryWrites: true,
   });
 
   conn.on('connected', () => logger.info('MongoDB connected'));
   conn.on('error', (err) => logger.error('MongoDB connection error', { err }));
-  conn.on('disconnected', () => logger.warn('MongoDB disconnected'));
+  conn.on('disconnected', () => {
+    if (closingConnection) {
+      logger.info('MongoDB connection disconnected during shutdown');
+    } else {
+      logger.warn('MongoDB disconnected');
+    }
+  });
   conn.on('reconnected', () => logger.info('MongoDB reconnected'));
 
   connection = conn;
@@ -38,7 +45,7 @@ export async function connectDB(): Promise<Connection> {
     autoIndex: env.isDev,
     serverSelectionTimeoutMS: 10000,
     writeConcern: 'majority' as any,
-    readPreference: 'primaryPreferred',
+    readPreference: 'primary',
     retryWrites: true,
   });
 
@@ -54,10 +61,15 @@ export function getDB(): Connection {
 
 export async function closeDB(): Promise<void> {
   if (connection) {
-    await connection.close();
-    await mongoose.disconnect();
-    connection = null;
-    logger.info('MongoDB connection closed');
+    closingConnection = true;
+    try {
+      await connection.close();
+      await mongoose.disconnect();
+      connection = null;
+      logger.info('MongoDB connection closed');
+    } finally {
+      closingConnection = false;
+    }
   }
 }
 

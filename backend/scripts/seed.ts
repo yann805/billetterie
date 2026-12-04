@@ -2,16 +2,13 @@
  * Seed script — creates initial admin/agent accounts and demo events.
  * Run with: npm run seed
  */
-import mongoose from 'mongoose';
 import { connectDB, closeDB } from '../src/config/db.js';
-import { connectRedis, closeRedis } from '../src/config/redis.js';
 import { User, Event, EventCategory, Seat, Festival } from '../src/models/index.js';
 import { hashPassword } from '../src/utils/password.js';
 import { logger } from '../src/utils/logger.js';
 
 async function seed(): Promise<void> {
   await connectDB();
-  await connectRedis();
 
   logger.info('Seeding database...');
 
@@ -50,11 +47,17 @@ async function seed(): Promise<void> {
   const createdUsers = [];
   for (const u of users) {
     const existing = await User.findOne({ email: u.email });
+    const passwordHash = await hashPassword(u.password);
     if (existing) {
+      existing.passwordHash = passwordHash;
+      existing.role = u.role as any;
+      existing.isActive = true;
+      existing.isEmailVerified = true;
+      await existing.save();
       createdUsers.push(existing);
+      logger.info(`Reset demo user: ${u.email} (${u.role}) — password: ${u.password}`);
       continue;
     }
-    const passwordHash = await hashPassword(u.password);
     const user = await User.create({
       firstName: u.firstName,
       lastName: u.lastName,
@@ -286,7 +289,6 @@ async function seed(): Promise<void> {
   logger.info('  Client      : client@billetterie.test / Client123!');
 
   await closeDB();
-  await closeRedis();
   process.exit(0);
 }
 
